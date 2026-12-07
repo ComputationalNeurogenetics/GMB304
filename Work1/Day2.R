@@ -6,6 +6,11 @@
 library(Matrix)
 source("ATAC_UMAP.R")
 source("Day2_helpers.R")
+
+# Use the same UMAP seeds on both days to reproduce the course maps.
+atac_umap_seed <- 42L
+rna_umap_seed <- 304L
+
 rv2 <- readRDS("rv2.rds")
 cells <- rv2$cells
 groups <- cells$group_code
@@ -17,7 +22,9 @@ stopifnot(identical(colnames(rv2$rna), rownames(cells)),
           identical(rownames(rv2$rna), rv2$genes$gene_id),
           setequal(rownames(arc), rownames(cells)))
 lsi <- calculate_atac_lsi(rv2$atac)
-xy <- atac_depth_umap(lsi, arc[rownames(cells), "atac_fragments"])$coordinates
+xy <- atac_depth_umap(
+  lsi, arc[rownames(cells), "atac_fragments"], seed = atac_umap_seed
+)$coordinates
 print(table(groups))
 print(draw_label_map(xy, groups, group_colours, "Day 1 ATAC map · coded groups"))
 
@@ -94,7 +101,7 @@ if (length(root_group) == 0L) {
   message("For block 6, enter PRO1 next to your proposed progenitor code in block 5, then rerun.")
 } else {
   rna_pcs_adjusted <- adjust_for_depth(calculate_rna_pca(rna), colSums(rna))
-  rna_map <- make_umap(rna_pcs_adjusted, metric = "euclidean", seed = 304)
+  rna_map <- make_umap(rna_pcs_adjusted, metric = "euclidean", seed = rna_umap_seed)
   pseudotime <- calculate_rna_pseudotime(rna_pcs_adjusted, groups, root_group)
 
   rna_groups <- draw_label_map(rna_map, names_for_map[as.character(groups)],

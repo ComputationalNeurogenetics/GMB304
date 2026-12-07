@@ -1,5 +1,6 @@
 # Supplied functions for the Work 1 component, map and clustering exercises.
 make_umap <- function(scores, metric, seed, neighbours = 30, min_dist = 0.3) {
+  # Reset the seed for every map so running earlier chunks again gives the same layout.
   set.seed(seed)
   coordinates <- uwot::umap(scores, n_neighbors = neighbours, min_dist = min_dist,
                             metric = metric, n_threads = 1, n_sgd_threads = 1)
@@ -29,15 +30,15 @@ calculate_atac_lsi <- function(counts) {
   Seurat::Embeddings(atac, "lsi")[, 2:13, drop = FALSE]
 }
 
-make_atac_umap <- function(scores) {
-  make_umap(scores, metric = "euclidean", seed = 42, neighbours = 14, min_dist = 0.15)
+make_atac_umap <- function(scores, seed = 42L) {
+  make_umap(scores, metric = "euclidean", seed = seed, neighbours = 14, min_dist = 0.15)
 }
 
 # Use the same depth-adjusted ATAC map on both days.
-atac_depth_umap <- function(lsi, fragments) {
+atac_depth_umap <- function(lsi, fragments, seed = 42L) {
   stopifnot(ncol(lsi) == 12L)
   scores <- adjust_for_depth(lsi, fragments)
-  list(scores = scores, coordinates = make_atac_umap(scores))
+  list(scores = scores, coordinates = make_atac_umap(scores, seed = seed))
 }
 
 calculate_rna_pca <- function(counts) {

@@ -95,6 +95,11 @@ boxplot(qc$detected_genes, qc$detected_genes[keep], names = c("All nuclei", "Kep
 
 # 7. Turn measurements into component scores ----
 source("ATAC_UMAP.R")
+
+# Use the same UMAP seeds on both days to reproduce the course maps.
+atac_umap_seed <- 42L
+rna_umap_seed <- 304L
+
 lsi <- calculate_atac_lsi(atac)
 rna_pcs <- calculate_rna_pca(rna)
 stopifnot(identical(rownames(lsi), rownames(cells)), identical(rownames(rna_pcs), rownames(cells)))
@@ -108,10 +113,10 @@ plot_first_rna_components(rna_pcs)
 
 # Compare UMAPs made with fewer and more component scores.
 few <- 4
-atac_few <- make_atac_umap(lsi[, seq_len(few)])
-atac_more <- make_atac_umap(lsi)
-rna_few <- make_umap(rna_pcs[, seq_len(few)], metric = "euclidean", seed = 304)
-rna_more <- make_umap(rna_pcs, metric = "euclidean", seed = 304)
+atac_few <- make_atac_umap(lsi[, seq_len(few)], seed = atac_umap_seed)
+atac_more <- make_atac_umap(lsi, seed = atac_umap_seed)
+rna_few <- make_umap(rna_pcs[, seq_len(few)], metric = "euclidean", seed = rna_umap_seed)
+rna_more <- make_umap(rna_pcs, metric = "euclidean", seed = rna_umap_seed)
 print(rbind(ATAC_UMAP = dim(atac_more), RNA_UMAP = dim(rna_more)))
 
 # Keep the same computed clusters for both views of each assay.
@@ -161,8 +166,8 @@ par(mfrow = c(1, 1))
 lsi_dropped <- lsi[, -atac_axis, drop = FALSE]
 rna_pcs_dropped <- rna_pcs[, -rna_axis, drop = FALSE]
 print(c(ATAC_components_left = ncol(lsi_dropped), RNA_components_left = ncol(rna_pcs_dropped)))
-atac_dropped <- make_atac_umap(lsi_dropped)
-rna_dropped <- make_umap(rna_pcs_dropped, metric = "euclidean", seed = 304)
+atac_dropped <- make_atac_umap(lsi_dropped, seed = atac_umap_seed)
+rna_dropped <- make_umap(rna_pcs_dropped, metric = "euclidean", seed = rna_umap_seed)
 print(patchwork::wrap_plots(
   draw_label_map(atac_dropped, atac_raw_clusters, atac_raw_colours,
                  paste("ATAC without", colnames(lsi)[atac_axis])),
@@ -171,10 +176,10 @@ print(patchwork::wrap_plots(
   ncol = 2))
 
 # 10. Run the supplied depth adjustment ----
-atac_adjusted <- atac_depth_umap(lsi, qc$fragments)
+atac_adjusted <- atac_depth_umap(lsi, qc$fragments, seed = atac_umap_seed)
 atac_umap_adjusted <- atac_adjusted$coordinates
 rna_pcs_adjusted <- adjust_for_depth(rna_pcs, qc$molecules)
-rna_umap <- make_umap(rna_pcs_adjusted, metric = "euclidean", seed = 304)
+rna_umap <- make_umap(rna_pcs_adjusted, metric = "euclidean", seed = rna_umap_seed)
 # Compute new clusters in the component spaces used for the final maps.
 atac_clusters <- cluster_components(atac_adjusted$scores, metric = "euclidean")
 rna_clusters <- cluster_components(rna_pcs_adjusted, metric = "euclidean")
