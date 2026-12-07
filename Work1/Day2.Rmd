@@ -117,48 +117,52 @@ proposed_labels <- c(
   g13 = "",
   g14 = ""
 )
-names_for_map <- label_groups(proposed_labels)
-print(data.frame(code = group_ids, proposal = unname(proposed_labels),
-                 nuclei = as.integer(table(groups))), row.names = FALSE)
-print(draw_label_map(xy, names_for_map[as.character(groups)],
-                     setNames(group_colours, names_for_map), "ATAC · your proposed identities"))
+# Use these names to group nuclei in the following blocks.
+group_labels <- label_groups(proposed_labels)
+named_groups <- factor(group_labels[as.character(groups)],
+                       levels = unname(group_labels[group_ids]))
+named_colours <- setNames(group_colours, levels(named_groups))
+print(data.frame(code = group_ids, group = levels(named_groups),
+                 nuclei = as.integer(table(named_groups))), row.names = FALSE)
+print(draw_label_map(xy, named_groups, named_colours, "ATAC · your proposed identities"))
 ```
 
 ## 6. Follow changes in RNA along the lineage
 
 ```{r day2-block-06-follow-changes-in-rna-along-the-lineage, fig.width=9, fig.height=5}
-root_group <- names(proposed_labels)[proposed_labels == "PRO1"]
-if (length(root_group) == 0L) {
+if (!"PRO1" %in% levels(named_groups)) {
   message("For block 6, enter PRO1 next to your proposed progenitor code in block 5, then rerun.")
 } else {
   rna_pcs_adjusted <- adjust_for_depth(calculate_rna_pca(rna), colSums(rna))
   rna_map <- make_umap(rna_pcs_adjusted, metric = "euclidean", seed = rna_umap_seed)
-  pseudotime <- calculate_rna_pseudotime(rna_pcs_adjusted, groups, root_group)
+  pseudotime <- calculate_rna_pseudotime(rna_pcs_adjusted, named_groups, "PRO1")
 
-  rna_groups <- draw_label_map(rna_map, names_for_map[as.character(groups)],
-                               setNames(group_colours, names_for_map), "RNA · your proposed identities")
+  rna_groups <- draw_label_map(rna_map, named_groups, named_colours, "RNA · your proposed identities")
   print(patchwork::wrap_plots(rna_groups, plot_rna_pseudotime(rna_map, pseudotime), ncol = 2))
-  medians <- tapply(pseudotime$values, groups, median)
-  print(data.frame(group = unname(names_for_map), median_pseudotime = round(as.numeric(medians), 2)),
+  medians <- tapply(pseudotime$values, named_groups, median)
+  print(data.frame(group = names(medians), median_pseudotime = round(as.numeric(medians), 2)),
         row.names = FALSE)
 }
 ```
 
 ## 7. Read the ATAC evidence near the branch point
 
-```{r day2-block-07-read-the-atac-evidence-near-the-branch-point, fig.width=9, fig.height=6}
-tf_genes <- c("Tal1", "Vsx2")        # Try another TF after this comparison.
-motifs <- rv2$motif_means
-motif_groups <- setdiff(names(motifs), c("motif_id", "matched_peaks"))
-models <- motif_models(motifs, tf_genes)
-print(models, digits = 2, row.names = FALSE)
+```{r day2-block-07-read-the-atac-evidence-near-the-branch-point, fig.width=10, fig.height=6}
+tf_genes <- c("Tal1", "Vsx2")  # Try another TF after this comparison.
+models <- motif_models(rv2$motif_means, tf_genes)
+print(models, row.names = FALSE)
 
-motif_ids <- models$motif_id[!duplicated(models$gene)]  # Start with one model per TF.
-mean_rna <- suppressMessages(Seurat::AverageExpression(
-  rna_seurat, assays = "RNA", layer = "data", verbose = FALSE
-)$RNA)
-rna_by_group <- list(genes = rv2$genes, mean = mean_rna)
-print(plot_rna_and_motif(rna_by_group, motifs, tf_genes, motif_ids, motif_groups, names_for_map))
+motif_ids <- models$motif_id[!duplicated(models$gene)]  # One motif model per TF.
+scores <- read_motif_scores(
+  file.path(data_dir, "chromvar_scores.rds"), motif_ids, tf_genes, colnames(rna_seurat)
+)
+
+tf_summary <- summarise_rna_and_motif(rna_seurat, rv2$genes, tf_genes, scores, named_groups)
+print(transform(tf_summary, mean_rna = round(mean_rna, 2),
+                mean_chromvar_z = round(mean_chromvar_z, 2)), row.names = FALSE)
+print(plot_rna_and_motif(tf_summary))
+print(plot_motif_features(rna_seurat, xy, scores, tf_genes, named_groups))
+
 ```
 
 ## 8. Discuss how the GA and GL groups form
