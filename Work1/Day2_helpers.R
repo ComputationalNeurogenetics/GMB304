@@ -76,52 +76,110 @@ score_cell_cycle <- function(rna, genes, seed = 304) {
 }
 
 label_groups <- function(proposed) {
-  filled <- nzchar(proposed)
-  if (anyDuplicated(proposed[filled])) stop("Use each proposed identity only once.")
-  codes <- names(proposed)
-  labels <- codes
-  labels[filled] <- paste(proposed[filled], codes[filled])
-  setNames(labels, codes)
+  labels <- setNames(trimws(proposed), names(proposed))
+  blank <- !nzchar(labels)
+  labels[blank] <- names(labels)[blank]
+  if (anyDuplicated(labels)) stop("Use each proposed group name only once.")
+  labels
 }
 
 motif_models <- function(motifs, tf_genes) {
   motif_tf <- sub("[.].*$", "", motifs$motif_id)
-  selected <- motifs[motif_tf %in% toupper(tf_genes), ]
-  selected$gene <- tf_genes[match(sub("[.].*$", "", selected$motif_id), toupper(tf_genes))]
-  if (!all(tf_genes %in% selected$gene)) stop("Choose a TF with a model in the supplied motif table.")
-  selected[order(match(selected$gene, tf_genes), selected$motif_id),
-           c("gene", names(motifs))]
+  rows <- which(motif_tf %in% toupper(tf_genes))
+  if (!all(toupper(tf_genes) %in% motif_tf[rows])) {
+    stop("Choose TF genes that have models in the supplied motif table.")
+  }
+  selected <- data.frame(
+    gene = tf_genes[match(motif_tf[rows], toupper(tf_genes))],
+    motif_id = motifs$motif_id[rows],
+    matched_peaks = motifs$matched_peaks[rows]
+  )
+  selected[order(match(selected$gene, tf_genes), selected$motif_id), ]
 }
 
-plot_rna_and_motif <- function(rna_by_group, motifs, tf_genes, motif_ids, groups, labels) {
-  stopifnot(length(tf_genes) == length(motif_ids), all(motif_ids %in% motifs$motif_id),
-            identical(sub("[.].*$", "", motif_ids), toupper(tf_genes)))
-  rows <- gene_rows(rna_by_group$genes, tf_genes)
-  models <- match(motif_ids, motifs$motif_id)
-  for (i in seq_along(tf_genes)) {
-    values <- rna_by_group$mean[rows[i], groups]
-    z <- unlist(motifs[models[i], groups], use.names = FALSE)
-    print(data.frame(group = labels[groups], mean_rna = round(values, 2),
-                     mean_chromVAR_z = round(z, 2)), row.names = FALSE)
+read_motif_scores <- function(path, motif_ids, tf_genes, cell_ids) {
+  if (!file.exists(path)) {
+    stop("Place chromvar_scores.rds from the updated Work 1 bundle beside rv2.rds.")
   }
-  d <- expand.grid(gene = tf_genes, group = groups, stringsAsFactors = FALSE)
-  d$gene <- factor(d$gene, levels = tf_genes)
-  d$group <- factor(d$group, levels = groups, labels = labels[groups])
-  d$rna <- as.vector(rna_by_group$mean[rows, groups, drop = FALSE])
-  d$z <- as.vector(as.matrix(motifs[models, groups]))
-  d$model <- factor(rep(motif_ids, times = length(groups)), levels = motif_ids)
+  scores <- readRDS(path)
+  if (!all(motif_ids %in% rownames(scores)) ||
+      !identical(sub("[.].*$", "", motif_ids), toupper(tf_genes))) {
+    stop("Choose one supplied motif ID for each TF, in the same order as tf_genes.")
+  }
+  stopifnot(!anyDuplicated(colnames(scores)), all(colnames(scores) %in% cell_ids))
+  scores[motif_ids, , drop = FALSE]
+}
+
+summarise_rna_and_motif <- function(object, genes, tf_genes, scores, named_groups) {
+  features <- genes$gene_id[gene_rows(genes, tf_genes)]
+  rna <- SeuratObject::LayerData(object, assay = "RNA", layer = "data")
+  rna <- expm1(as.matrix(rna[features, colnames(object), drop = FALSE]))
+  scored_groups <- droplevels(named_groups[match(colnames(scores), colnames(object))])
+  focus <- levels(scored_groups)
+  average <- function(values, groups) {
+    unlist(lapply(focus, function(group) rowMeans(values[, groups == group, drop = FALSE])),
+           use.names = FALSE)
+  }
+
+  data.frame(
+    gene = factor(rep(tf_genes, times = length(focus)), levels = tf_genes),
+    motif_id = factor(rep(rownames(scores), times = length(focus)), levels = rownames(scores)),
+    group = factor(rep(focus, each = length(tf_genes)), levels = focus),
+    mean_rna = average(rna, named_groups),
+    mean_chromvar_z = average(scores, scored_groups)
+  )
+}
+
+plot_rna_and_motif <- function(summary) {
   theme <- ggplot2::theme_minimal(base_size = 11) +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 35, hjust = 1))
-  rna_plot <- ggplot2::ggplot(d, ggplot2::aes(group, rna)) +
+  rna_plot <- ggplot2::ggplot(summary, ggplot2::aes(group, mean_rna)) +
     ggplot2::geom_col(fill = "#4F2B75", width = 0.68) +
     ggplot2::facet_wrap(~ gene, scales = "free_y") +
-    ggplot2::labs(x = NULL, y = "Mean normalized RNA") + theme
-  motif_plot <- ggplot2::ggplot(d, ggplot2::aes(group, z)) +
+    ggplot2::labs(x = NULL, y = "Mean normalised RNA") + theme
+  motif_plot <- ggplot2::ggplot(summary, ggplot2::aes(group, mean_chromvar_z)) +
     ggplot2::geom_hline(yintercept = 0, colour = "grey45") +
     ggplot2::geom_col(fill = "#16736E", width = 0.68) +
-    ggplot2::facet_wrap(~ model) +
+    ggplot2::facet_wrap(~ motif_id) +
     ggplot2::labs(x = NULL, y = "Mean chromVAR z-score") + theme
   patchwork::wrap_plots(rna_plot, motif_plot, ncol = 1)
+}
+
+plot_motif_features <- function(object, xy, scores, tf_genes, named_groups) {
+  scored <- colnames(scores)
+  object <- SeuratObject::AddMetaData(object, as.data.frame(t(scores)))
+  plots <- Seurat::FeaturePlot(
+    object, features = rownames(scores), cells = scored, reduction = "atac_umap",
+    pt.size = 0.95, raster = FALSE, combine = FALSE
+  )
+  positions <- data.frame(x = xy[, 1], y = xy[, 2], group = as.character(named_groups))
+  context <- positions[!rownames(positions) %in% scored, , drop = FALSE]
+  centres <- aggregate(cbind(x, y) ~ group, positions[scored, ], median)
+  for (i in seq_along(plots)) {
+    # Give positive and negative deviations equal space around zero.
+    limit <- max(abs(scores[i, ]))
+    background <- ggplot2::geom_point(
+      data = context, ggplot2::aes(x, y), inherit.aes = FALSE,
+      colour = "#CCD0D4", size = 0.8
+    )
+    plots[[i]]$layers <- c(list(background), plots[[i]]$layers)
+    plots[[i]] <- suppressMessages(plots[[i]] +
+      ggplot2::scale_x_continuous() + ggplot2::scale_y_continuous() +
+      ggplot2::scale_colour_gradient2(
+        low = "#24578F", mid = "#FBF7EC", high = "#A03727",
+        midpoint = 0, limits = c(-limit, limit), name = "chromVAR z-score"
+      )) +
+      ggrepel::geom_label_repel(
+        data = centres, ggplot2::aes(x, y, label = group), inherit.aes = FALSE,
+        seed = 304, size = 3, colour = "#303D47", fill = "white", max.overlaps = Inf
+      ) +
+      square_umap(xy) +
+      ggplot2::labs(title = tf_genes[i], subtitle = rownames(scores)[i],
+                    x = "ATAC UMAP 1", y = "ATAC UMAP 2") +
+      ggplot2::theme(legend.position = "bottom")
+  }
+  patchwork::wrap_plots(plots, ncol = 2) +
+    patchwork::plot_annotation(caption = "Grey dots show other nuclei on the ATAC UMAP.")
 }
 
 # Measure shortest paths through neighbouring RNA profiles from a PRO1 nucleus.
