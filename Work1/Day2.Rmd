@@ -5,19 +5,15 @@ output: html_notebook
 
 Open this notebook in RStudio and run the numbered chunks in order using the green Run button. Follow the matching work blocks in the coursebook and edit the lines it names.
 
-Keep the supplied R helper files beside this notebook. Block 1 looks for the data beside the notebook and in Noppe’s shared folder.
+Keep the supplied R helper files beside this notebook. Block 1 opens the Seurat object `~/shared/rv2.rds` in Noppe. For a local run, put `rv2.rds` beside this notebook.
 
 ## 1. Start with the coded groups
 
 ```{r day2-block-01-start-with-the-coded-groups, fig.width=7, fig.height=7}
-# Find the course files in the notebook folder or in Noppe.
-data_files <- c("rv2.rds", "atac_qc.tsv")
-folders <- c(".", "~/shared", "~/shared/Work1_multiome", "~", "~/Work1_multiome")
-has_data <- vapply(folders, function(folder) {
-  all(file.exists(file.path(folder, data_files)))
-}, logical(1))
-if (!any(has_data)) stop("Work 1 data files are missing. Check the course shared folder.")
-data_dir <- folders[has_data][1]
+# Open the course Seurat object.
+data_file <- path.expand("~/shared/rv2.rds")
+if (!file.exists(data_file)) data_file <- "rv2.rds"
+if (!file.exists(data_file)) stop("Place the course rv2.rds in ~/shared or beside this notebook.")
 
 library(Matrix)
 source("ATAC_UMAP.R")
@@ -27,20 +23,19 @@ source("Day2_helpers.R")
 atac_umap_seed <- 42L
 rna_umap_seed <- 304L
 
-rv2 <- readRDS(file.path(data_dir, "rv2.rds"))
-cells <- rv2$cells
+rv2 <- readRDS(data_file)
+if (!inherits(rv2, "Seurat")) stop("Use the updated rv2.rds Seurat object from the course bundle.")
+rna <- SeuratObject::LayerData(rv2, assay = "RNA", layer = "counts")
+atac <- SeuratObject::LayerData(rv2, assay = "ATAC", layer = "counts")
+genes <- rv2[["RNA"]][[]]
+cells <- rv2[[]]
 groups <- cells$group_code
 group_ids <- levels(groups)
 group_colours <- setNames(hcl.colors(length(group_ids), "Dark 3"), group_ids)
-arc <- read.delim(file.path(data_dir, "atac_qc.tsv"), row.names = "nucleus_id")
-stopifnot(identical(colnames(rv2$rna), rownames(cells)),
-          identical(colnames(rv2$atac), rownames(cells)),
-          identical(rownames(rv2$rna), rv2$genes$gene_id),
-          setequal(rownames(arc), rownames(cells)))
-lsi <- calculate_atac_lsi(rv2$atac)
-xy <- atac_depth_umap(
-  lsi, arc[rownames(cells), "atac_fragments"], seed = atac_umap_seed
-)$coordinates
+stopifnot(identical(colnames(rna), rownames(cells)),
+          identical(colnames(atac), rownames(cells)))
+lsi <- calculate_atac_lsi(atac)
+xy <- atac_depth_umap(lsi, cells$atac_fragments, seed = atac_umap_seed)$coordinates
 print(table(groups))
 print(draw_label_map(xy, groups, group_colours, "Day 1 ATAC map · coded groups"))
 ```
@@ -48,14 +43,12 @@ print(draw_label_map(xy, groups, group_colours, "Day 1 ATAC map · coded groups"
 ## 2. Identify four broad groups
 
 ```{r day2-block-02-identify-four-broad-groups, fig.width=8, fig.height=6}
-rna <- rv2$rna
-rna_seurat <- Seurat::CreateSeuratObject(counts = rna)
-rna_seurat <- Seurat::NormalizeData(rna_seurat, scale.factor = 10000, verbose = FALSE)
+rna_seurat <- Seurat::NormalizeData(rv2, assay = "RNA", scale.factor = 10000, verbose = FALSE)
 SeuratObject::Idents(rna_seurat) <- groups
 rna_seurat <- add_atac_embedding(rna_seurat, xy)
 
 marker_genes <- c("Fabp7", "Dcx")   # Add gene symbols from the Block 2 table.
-print(plot_marker_dots(rna_seurat, rv2$genes, marker_genes, group_ids))
+print(plot_marker_dots(rna_seurat, genes, marker_genes, group_ids))
 ```
 
 ## 3. Compare RNA expression with FindMarkers
@@ -66,7 +59,7 @@ ident.2 <- NULL    # NULL compares with all other nuclei. Try another code in qu
 markers <- Seurat::FindMarkers(rna_seurat, ident.1 = ident.1, ident.2 = ident.2,
                                test.use = "wilcox", min.pct = 0.10, logfc.threshold = 0.25,
                                only.pos = TRUE, verbose = FALSE)
-print(head(marker_symbols(markers, rv2$genes), 10), row.names = FALSE)
+print(head(marker_symbols(markers, genes), 10), row.names = FALSE)
 ```
 
 ## 4. Compare groups within one family
@@ -79,18 +72,18 @@ comparison <- setdiff(family, focus)
 within_family <- Seurat::FindMarkers(rna_seurat, ident.1 = focus, ident.2 = comparison,
                                      test.use = "wilcox", min.pct = 0.10, logfc.threshold = 0.25,
                                      only.pos = TRUE, verbose = FALSE)
-print(head(marker_symbols(within_family, rv2$genes), 8), row.names = FALSE)
-print(plot_marker_dots(rna_seurat, rv2$genes, subtype_genes, family))
+print(head(marker_symbols(within_family, genes), 8), row.names = FALSE)
+print(plot_marker_dots(rna_seurat, genes, subtype_genes, family))
 
 # For the early PRO and CO groups, check cell-cycle signatures across many genes.
-cycle <- score_cell_cycle(rna, rv2$genes)
+cycle <- score_cell_cycle(rna, genes)
 phase_counts <- table(group = groups, phase = cycle$Phase)
 phase_pct <- round(100 * prop.table(phase_counts, margin = 1), 1)
 print(phase_pct[family, , drop = FALSE])
 
 # Edit this list of gene symbols, then run Seurat's FeaturePlot below.
 map_genes <- c("Fabp7", "Dcx")
-map_features <- rv2$genes$gene_id[gene_rows(rv2$genes, map_genes)]
+map_features <- genes$gene_id[gene_rows(genes, map_genes)]
 gene_maps <- Seurat::FeaturePlot(rna_seurat, features = map_features,
                                  reduction = "atac_umap", cols = c("grey85", "#502371"),
                                  order = TRUE, pt.size = 0.9, combine = FALSE)
@@ -149,15 +142,14 @@ if (!"PRO1" %in% levels(named_groups)) {
 
 ```{r day2-block-07-read-the-atac-evidence-near-the-branch-point, fig.width=10, fig.height=6}
 tf_genes <- c("Tal1", "Vsx2")  # Try another TF after this comparison.
-models <- motif_models(rv2$motif_means, tf_genes)
+motif_catalogue <- SeuratObject::Misc(rv2, "motif_models")
+models <- motif_models(motif_catalogue, tf_genes)
 print(models, row.names = FALSE)
 
 motif_ids <- models$motif_id[!duplicated(models$gene)]  # One motif model per TF.
-scores <- read_motif_scores(
-  file.path(data_dir, "chromvar_scores.rds"), motif_ids, tf_genes, colnames(rna_seurat)
-)
+scores <- select_motif_scores(rv2, motif_ids, tf_genes)
 
-tf_summary <- summarise_rna_and_motif(rna_seurat, rv2$genes, tf_genes, scores, named_groups)
+tf_summary <- summarise_rna_and_motif(rna_seurat, genes, tf_genes, scores, named_groups)
 print(transform(tf_summary, mean_rna = round(mean_rna, 2),
                 mean_chromvar_z = round(mean_chromvar_z, 2)), row.names = FALSE)
 print(plot_rna_and_motif(tf_summary))
