@@ -1,4 +1,4 @@
-# Supplied functions for Day 2. Student choices are in Day2.R.
+# Supplied functions for Day 2. Student choices are in Day2.Rmd.
 marker_symbols <- function(results, genes) {
   gene_id <- rownames(results)
   symbol <- genes$symbol[match(gene_id, genes$gene_id)]
@@ -97,17 +97,13 @@ motif_models <- function(motifs, tf_genes) {
   selected[order(match(selected$gene, tf_genes), selected$motif_id), ]
 }
 
-read_motif_scores <- function(path, motif_ids, tf_genes, cell_ids) {
-  if (!file.exists(path)) {
-    stop("Place chromvar_scores.rds from the updated Work 1 bundle beside rv2.rds.")
-  }
-  scores <- readRDS(path)
+select_motif_scores <- function(object, motif_ids, tf_genes) {
+  scores <- SeuratObject::LayerData(object, assay = "chromvar", layer = "data")
   if (!all(motif_ids %in% rownames(scores)) ||
       !identical(sub("[.].*$", "", motif_ids), toupper(tf_genes))) {
     stop("Choose one supplied motif ID for each TF, in the same order as tf_genes.")
   }
-  stopifnot(!anyDuplicated(colnames(scores)), all(colnames(scores) %in% cell_ids))
-  scores[motif_ids, , drop = FALSE]
+  as.matrix(scores[motif_ids, , drop = FALSE])
 }
 
 summarise_rna_and_motif <- function(object, genes, tf_genes, scores, named_groups) {
@@ -147,7 +143,7 @@ plot_rna_and_motif <- function(summary) {
 
 plot_motif_features <- function(object, xy, scores, tf_genes, named_groups) {
   scored <- colnames(scores)
-  object <- SeuratObject::AddMetaData(object, as.data.frame(t(scores)))
+  SeuratObject::DefaultAssay(object) <- "chromvar"
   plots <- Seurat::FeaturePlot(
     object, features = rownames(scores), cells = scored, reduction = "atac_umap",
     pt.size = 0.95, raster = FALSE, combine = FALSE
