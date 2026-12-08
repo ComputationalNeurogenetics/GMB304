@@ -108,15 +108,22 @@ print(c(Originally_called = nrow(qc_archive), Inside_both = sum(inside_both),
 
 ## 6. Change one threshold and compare
 
-```{r day1-block-06-change-one-threshold-and-compare}
+The dashed line shows the minimum number of detected genes. Orange dots show nuclei removed by the trial filter.
+
+```{r day1-block-06-change-one-threshold-and-compare, fig.width=8, fig.height=3}
 min_genes <- 2000  # Change to 2500 for the second run.
 keep <- qc$detected_genes >= min_genes &
   qc$mito_pct <= 5 &
   qc$frip_pct >= 55
 print(c(starting = nrow(qc), kept = sum(keep)))
 print(table(Library = cells$library, Kept = keep))
-boxplot(qc$detected_genes, qc$detected_genes[keep], names = c("All nuclei", "Kept"),
-        ylab = "Detected genes", col = c("grey85", "#A2C0CB"))
+# Give each nucleus the same vertical jitter when the cutoff changes.
+set.seed(304)
+par(mfrow = c(1, 2))
+plot_qc_pair(qc$detected_genes, keep, min_genes, "Detected genes",
+             cohort_names = c("Before trial filter", "After trial filter"),
+             mark_removed = TRUE)
+par(mfrow = c(1, 1))
 ```
 
 ## 7. Turn measurements into component scores
