@@ -1,6 +1,6 @@
 # GMB-304 Work 1 multiome practical
 
-Use these notebooks with the GMB-304 coursebook and the data supplied in class.
+Use these notebooks with the GMB-304 coursebook and the 9 December 2026 edition of `rv2.rds` supplied in class.
 
 - [Day 1](Day1.Rmd) covers the paired matrices, quality control, dimensionality reduction and clustering. Run chunks 1–11 in order.
 - [Day 2](Day2.Rmd) uses RNA markers, RNA pseudotime and chromVAR scores to interpret the coded groups. Enter your proposed names in Block 5. Blocks 6 and 7 use those names for plots and group summaries. Block 7 maps one TF motif on the ATAC UMAP and compares several motifs in a chromVAR dot plot. Use the coursebook for the Block 8 discussion.
