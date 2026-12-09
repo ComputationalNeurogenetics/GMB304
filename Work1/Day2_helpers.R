@@ -44,6 +44,15 @@ add_atac_embedding <- function(object, xy) {
   object
 }
 
+# Show RNA on the ATAC UMAP with Seurat's FeaturePlot.
+plot_marker_rna <- function(object, genes, symbols, xy) {
+  features <- genes$gene_id[gene_rows(genes, symbols)]
+  gene_maps <- Seurat::FeaturePlot(object, features = features,
+                                  reduction = "atac_umap", cols = c("grey85", "#502371"),
+                                  order = TRUE, pt.size = 0.9, combine = FALSE)
+  format_gene_maps(gene_maps, symbols, xy)
+}
+
 # Use gene symbols, square axes and a shared layout for the RNA panels.
 format_gene_maps <- function(gene_maps, map_genes, xy) {
   for (i in seq_along(gene_maps)) {
@@ -73,6 +82,17 @@ score_cell_cycle <- function(rna, genes, seed = 304) {
     g2m.features = unname(symbol_ids[markers$g2m.genes]), seed = seed
   )
   scored[[]][colnames(rna), c("S.Score", "G2M.Score", "Phase")]
+}
+
+cell_cycle_percentages <- function(rna, genes, groups) {
+  cycle <- score_cell_cycle(rna, genes)
+  phase_counts <- table(group = groups, phase = cycle$Phase)
+  round(100 * prop.table(phase_counts, margin = 1), 1)
+}
+
+name_cell_groups <- function(groups, proposed_labels) {
+  labels <- label_groups(proposed_labels)
+  factor(labels[as.character(groups)], levels = unname(labels[levels(groups)]))
 }
 
 label_groups <- function(proposed) {
@@ -210,4 +230,22 @@ plot_rna_pseudotime <- function(coordinates, pseudotime) {
     ggplot2::labs(title = "RNA pseudotime", x = "RNA UMAP 1", y = "RNA UMAP 2") +
     ggplot2::theme_minimal(base_size = 11) +
     ggplot2::theme(panel.grid.minor = ggplot2::element_blank())
+}
+
+show_rna_pseudotime <- function(rna, groups, colours, seed) {
+  if (!"PRO1" %in% levels(groups)) {
+    message("For block 6, enter PRO1 next to your proposed progenitor code in block 5, then rerun.")
+    return(invisible(NULL))
+  }
+
+  rna_pcs_adjusted <- adjust_for_depth(calculate_rna_pca(rna), colSums(rna))
+  rna_map <- make_umap(rna_pcs_adjusted, metric = "euclidean", seed = seed)
+  pseudotime <- calculate_rna_pseudotime(rna_pcs_adjusted, groups, "PRO1")
+
+  rna_groups <- draw_label_map(rna_map, groups, colours, "RNA · your proposed identities")
+  print(patchwork::wrap_plots(rna_groups, plot_rna_pseudotime(rna_map, pseudotime), ncol = 2))
+  medians <- tapply(pseudotime$values, groups, median)
+  print(data.frame(group = names(medians), median_pseudotime = round(as.numeric(medians), 2)),
+        row.names = FALSE)
+  invisible(pseudotime)
 }
