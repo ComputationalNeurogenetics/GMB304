@@ -5,20 +5,19 @@ output: html_notebook
 
 Open this notebook in RStudio and run the numbered chunks in order using the green Run button. Follow the matching work blocks in the coursebook and edit the lines it names.
 
-In Noppe, use the RStudio Files pane to copy the files from `~/shared/code/` and `rv2.rds` from `~/shared/data/` into `~/my-work/`. Set that folder as the working directory and open your copy of this notebook. For a local run, use the extracted course folder as the working directory. Keep `rv2.rds` and the supplied R helper files beside the notebooks.
+In Noppe, copy the files from `~/shared/code/` and `rv2.rds` from `~/shared/data/` into `~/my-work/` using the RStudio Files pane. Open your copy of this notebook in `~/my-work/`.
+
+In local RStudio, set `course_dir` in Block 1 to the folder where you extracted the course ZIP.
 
 ## 1. Open the experiment
 
 ```{r day1-block-01-open-the-experiment}
-# Open the course Seurat object.
-data_file <- "rv2.rds"
-if (!file.exists(data_file)) stop(
-  "Keep rv2.rds beside the notebook and set that folder as the working directory in RStudio."
-)
+# Folder containing the course files.
+course_dir <- "~/my-work"
 
 library(Matrix)
-rv2 <- readRDS(data_file)
-if (!inherits(rv2, "Seurat")) stop("Use the updated rv2.rds Seurat object from the course bundle.")
+source(file.path(course_dir, "Day1_helpers.R"))
+rv2 <- readRDS(file.path(course_dir, "rv2.rds"))
 rna <- SeuratObject::LayerData(rv2, assay = "RNA", layer = "counts")
 atac <- SeuratObject::LayerData(rv2, assay = "ATAC", layer = "counts")
 genes <- rv2[["RNA"]][[]]
@@ -52,8 +51,6 @@ stopifnot(identical(genes$gene_id, rownames(rna)),
 ## 4. Calculate RNA quality measures
 
 ```{r day1-block-04-calculate-rna-quality-measures, fig.width=8, fig.height=6}
-source("Day1_helpers.R")
-
 molecules <- colSums(rna)
 detected_genes <- colSums(rna > 0)
 mitochondrial <- grepl("^mt-", genes$symbol)
@@ -62,8 +59,6 @@ mito_pct <- 100 * mito_molecules / molecules
 qc <- data.frame(molecules, detected_genes, mito_molecules, mito_pct)
 print(head(qc, 2))
 
-library_colours <- c(E12_R1_3 = "#386789", E12_R1_4 = "#C46D39")
-point_colours <- library_colours[cells$library]
 # Select the same QC measurements for the original and Work 1 nuclei by full ID.
 qc_archive <- SeuratObject::Misc(rv2, "qc_before_rv2")
 stopifnot(!anyDuplicated(qc_archive$nucleus_id), all(rownames(cells) %in% qc_archive$nucleus_id))
@@ -72,10 +67,7 @@ in_work1 <- qc_archive$nucleus_id %in% rownames(cells)
 # The dashed lines show the RNA cutoffs recorded in the March 2023 scripts.
 gene_limits <- c(500, 6000)
 mito_limit <- 5
-par(mfrow = c(2, 2))
-plot_qc_pair(qc_archive$detected_genes, in_work1, gene_limits, "Detected genes")
-plot_qc_pair(qc_archive$mt_pct, in_work1, mito_limit, "Mitochondrial RNA (%)")
-par(mfrow = c(1, 1))
+plot_rna_qc(qc_archive, in_work1, gene_limits, mito_limit)
 
 inside_rna_lines <- qc_archive$detected_genes > gene_limits[1] &
   qc_archive$detected_genes < gene_limits[2] & qc_archive$mt_pct < mito_limit
@@ -93,11 +85,7 @@ print(head(qc[, c("detected_peaks", "fragments", "fragments_in_peaks", "frip_pct
 qc_archive$frip_pct <- 100 * qc_archive$fragments_in_peaks / qc_archive$fragments
 fragment_limits <- quantile(qc_archive$fragments_in_peaks, c(0.15, 0.95))
 frip_limit <- 45
-par(mfrow = c(2, 2))
-plot_qc_pair(qc_archive$fragments_in_peaks, in_work1, fragment_limits,
-             "Fragments in peaks (log scale)", log_scale = TRUE)
-plot_qc_pair(qc_archive$frip_pct, in_work1, frip_limit, "Fragments in peaks (%)")
-par(mfrow = c(1, 1))
+plot_atac_qc(qc_archive, in_work1, fragment_limits, frip_limit)
 
 # Count the nuclei that meet the RNA and ATAC cutoffs shown.
 inside_atac_lines <- qc_archive$fragments_in_peaks > fragment_limits[1] &
@@ -118,19 +106,13 @@ keep <- qc$detected_genes >= min_genes &
   qc$frip_pct >= 55
 print(c(starting = nrow(qc), kept = sum(keep)))
 print(table(Library = cells$library, Kept = keep))
-# Give each nucleus the same vertical jitter when the cutoff changes.
-set.seed(304)
-par(mfrow = c(1, 2))
-plot_qc_pair(qc$detected_genes, keep, min_genes, "Detected genes",
-             cohort_names = c("Before trial filter", "After trial filter"),
-             mark_removed = TRUE)
-par(mfrow = c(1, 1))
+plot_trial_filter(qc$detected_genes, keep, min_genes)
 ```
 
 ## 7. Turn measurements into component scores
 
 ```{r day1-block-07-turn-measurements-into-component-scores, fig.width=9, fig.height=8}
-source("ATAC_UMAP.R")
+source(file.path(course_dir, "ATAC_UMAP.R"))
 
 # Use the same UMAP seeds on both days to reproduce the course maps.
 atac_umap_seed <- 42L
@@ -171,40 +153,14 @@ print(patchwork::wrap_plots(
 ## 8. Relate component scores and UMAP to QC
 
 ```{r day1-block-08-relate-component-scores-and-umap-to-qc, fig.width=10, fig.height=6}
-atac_depth <- log10(qc$fragments)
-rna_depth <- log10(qc$molecules)
-atac_depth_rho <- cor(lsi, atac_depth, method = "spearman")[, 1]
-rna_depth_rho <- cor(rna_pcs, rna_depth, method = "spearman")[, 1]
-atac_axis <- which.max(abs(atac_depth_rho))
-rna_axis <- which.max(abs(rna_depth_rho))
-depth_checks <- c(atac_depth_rho[atac_axis], rna_depth_rho[rna_axis])
-print(round(depth_checks, 2))
-
-par(mfrow = c(1, 2))
-plot(atac_depth, lsi[, atac_axis], col = point_colours, pch = 16, cex = 0.55,
-     main = "ATAC depth and component score", xlab = "log10 ATAC fragments",
-     ylab = colnames(lsi)[atac_axis])
-plot(rna_depth, rna_pcs[, rna_axis], col = point_colours, pch = 16, cex = 0.55,
-     main = "RNA depth and component score", xlab = "log10 RNA molecules",
-     ylab = colnames(rna_pcs)[rna_axis])
-par(mfrow = c(1, 1))
-
-# Darker dots represent higher values. Both library maps use the colours from block 4.
-quartile <- function(x) ceiling(4 * rank(x) / length(x))
-qc_colours <- c("#BFD6E8", "#78B0D3", "#3485B7", "#003B70")
-par(mfrow = c(2, 3))
-draw_dot_map(atac_more, qc_colours[quartile(qc$fragments)], "ATAC fragments")
-draw_dot_map(atac_more, qc_colours[quartile(qc$frip_pct)], "ATAC FRiP")
-draw_dot_map(atac_more, point_colours, "ATAC by library")
-draw_dot_map(rna_more, qc_colours[quartile(qc$molecules)], "RNA molecules")
-draw_dot_map(rna_more, qc_colours[quartile(qc$mito_pct)], "Mitochondrial RNA")
-draw_dot_map(rna_more, point_colours, "RNA by library")
-par(mfrow = c(1, 1))
+depth_axes <- show_depth_checks(qc, cells$library, lsi, rna_pcs, atac_more, rna_more)
 ```
 
 ## 9. Try leaving out a depth-linked component
 
 ```{r day1-block-09-try-leaving-out-a-depth-linked-component, fig.width=9, fig.height=5}
+atac_axis <- depth_axes$atac
+rna_axis <- depth_axes$rna
 lsi_dropped <- lsi[, -atac_axis, drop = FALSE]
 rna_pcs_dropped <- rna_pcs[, -rna_axis, drop = FALSE]
 print(c(ATAC_components_left = ncol(lsi_dropped), RNA_components_left = ncol(rna_pcs_dropped)))

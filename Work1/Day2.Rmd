@@ -5,27 +5,25 @@ output: html_notebook
 
 Open this notebook in RStudio and run the numbered chunks in order using the green Run button. Follow the matching work blocks in the coursebook and edit the lines it names.
 
-In Noppe, use the RStudio Files pane to copy the files from `~/shared/code/` and `rv2.rds` from `~/shared/data/` into `~/my-work/`. Set that folder as the working directory and open your copy of this notebook. For a local run, use the extracted course folder as the working directory. Keep `rv2.rds` and the supplied R helper files beside the notebooks.
+In Noppe, copy the files from `~/shared/code/` and `rv2.rds` from `~/shared/data/` into `~/my-work/` using the RStudio Files pane. Open your copy of this notebook in `~/my-work/`.
+
+In local RStudio, set `course_dir` in Block 1 to the folder where you extracted the course ZIP.
 
 ## 1. Start with the coded groups
 
 ```{r day2-block-01-start-with-the-coded-groups, fig.width=7, fig.height=7}
-# Open the course Seurat object.
-data_file <- "rv2.rds"
-if (!file.exists(data_file)) stop(
-  "Keep rv2.rds beside the notebook and set that folder as the working directory in RStudio."
-)
+# Folder containing the course files.
+course_dir <- "~/my-work"
 
 library(Matrix)
-source("ATAC_UMAP.R")
-source("Day2_helpers.R")
+source(file.path(course_dir, "ATAC_UMAP.R"))
+source(file.path(course_dir, "Day2_helpers.R"))
 
 # Use the same UMAP seeds on both days to reproduce the course maps.
 atac_umap_seed <- 42L
 rna_umap_seed <- 304L
 
-rv2 <- readRDS(data_file)
-if (!inherits(rv2, "Seurat")) stop("Use the updated rv2.rds Seurat object from the course bundle.")
+rv2 <- readRDS(file.path(course_dir, "rv2.rds"))
 rna <- SeuratObject::LayerData(rv2, assay = "RNA", layer = "counts")
 atac <- SeuratObject::LayerData(rv2, assay = "ATAC", layer = "counts")
 genes <- rv2[["RNA"]][[]]
@@ -77,18 +75,12 @@ print(head(marker_symbols(within_family, genes), 8), row.names = FALSE)
 print(plot_marker_dots(rna_seurat, genes, subtype_genes, family))
 
 # For the early PRO and CO groups, check cell-cycle signatures across many genes.
-cycle <- score_cell_cycle(rna, genes)
-phase_counts <- table(group = groups, phase = cycle$Phase)
-phase_pct <- round(100 * prop.table(phase_counts, margin = 1), 1)
+phase_pct <- cell_cycle_percentages(rna, genes, groups)
 print(phase_pct[family, , drop = FALSE])
 
-# Edit this list of gene symbols, then run Seurat's FeaturePlot below.
+# Edit the genes to show on the Seurat FeaturePlots.
 map_genes <- c("Fabp7", "Dcx")
-map_features <- genes$gene_id[gene_rows(genes, map_genes)]
-gene_maps <- Seurat::FeaturePlot(rna_seurat, features = map_features,
-                                 reduction = "atac_umap", cols = c("grey85", "#502371"),
-                                 order = TRUE, pt.size = 0.9, combine = FALSE)
-print(format_gene_maps(gene_maps, map_genes, xy))
+print(plot_marker_rna(rna_seurat, genes, map_genes, xy))
 ```
 
 ## 5. Put your proposed names on the map
@@ -112,9 +104,7 @@ proposed_labels <- c(
   g14 = ""
 )
 # Use these names to group nuclei in the following blocks.
-group_labels <- label_groups(proposed_labels)
-named_groups <- factor(group_labels[as.character(groups)],
-                       levels = unname(group_labels[group_ids]))
+named_groups <- name_cell_groups(groups, proposed_labels)
 named_colours <- setNames(group_colours, levels(named_groups))
 print(data.frame(code = group_ids, group = levels(named_groups),
                  nuclei = as.integer(table(named_groups))), row.names = FALSE)
@@ -124,19 +114,7 @@ print(draw_label_map(xy, named_groups, named_colours, "ATAC · your proposed ide
 ## 6. Follow changes in RNA along the lineage
 
 ```{r day2-block-06-follow-changes-in-rna-along-the-lineage, fig.width=9, fig.height=5}
-if (!"PRO1" %in% levels(named_groups)) {
-  message("For block 6, enter PRO1 next to your proposed progenitor code in block 5, then rerun.")
-} else {
-  rna_pcs_adjusted <- adjust_for_depth(calculate_rna_pca(rna), colSums(rna))
-  rna_map <- make_umap(rna_pcs_adjusted, metric = "euclidean", seed = rna_umap_seed)
-  pseudotime <- calculate_rna_pseudotime(rna_pcs_adjusted, named_groups, "PRO1")
-
-  rna_groups <- draw_label_map(rna_map, named_groups, named_colours, "RNA · your proposed identities")
-  print(patchwork::wrap_plots(rna_groups, plot_rna_pseudotime(rna_map, pseudotime), ncol = 2))
-  medians <- tapply(pseudotime$values, named_groups, median)
-  print(data.frame(group = names(medians), median_pseudotime = round(as.numeric(medians), 2)),
-        row.names = FALSE)
-}
+pseudotime <- show_rna_pseudotime(rna, named_groups, named_colours, rna_umap_seed)
 ```
 
 ## 7. Read the ATAC evidence near the branch point
