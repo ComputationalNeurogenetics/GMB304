@@ -5,15 +5,16 @@ output: html_notebook
 
 Open this notebook in RStudio and run the numbered chunks in order using the green Run button. Follow the matching work blocks in the coursebook and edit the lines it names.
 
-Keep the supplied R helper files beside this notebook. Block 1 opens the Seurat object `~/shared/rv2.rds` in Noppe. For a local run, put `rv2.rds` beside this notebook.
+In Noppe, use the RStudio Files pane to copy the files from `~/shared/code/` and `rv2.rds` from `~/shared/data/` into `~/my-work/`. Set that folder as the working directory and open your copy of this notebook. For a local run, use the extracted course folder as the working directory. Keep `rv2.rds` and the supplied R helper files beside the notebooks.
 
 ## 1. Open the experiment
 
 ```{r day1-block-01-open-the-experiment}
 # Open the course Seurat object.
-data_file <- path.expand("~/shared/rv2.rds")
-if (!file.exists(data_file)) data_file <- "rv2.rds"
-if (!file.exists(data_file)) stop("Place the course rv2.rds in ~/shared or beside this notebook.")
+data_file <- "rv2.rds"
+if (!file.exists(data_file)) stop(
+  "Keep rv2.rds beside the notebook and set that folder as the working directory in RStudio."
+)
 
 library(Matrix)
 rv2 <- readRDS(data_file)
