@@ -41,7 +41,7 @@ atac_depth_umap <- function(lsi, fragments, seed = 42L) {
   list(scores = scores, coordinates = make_atac_umap(scores, seed = seed))
 }
 
-calculate_rna_pca <- function(counts) {
+calculate_rna_pca <- function(counts, n_components = 20) {
   rna <- Seurat::CreateSeuratObject(counts = counts)
   rna <- Seurat::NormalizeData(rna, scale.factor = 10000, verbose = FALSE)
   rna <- Seurat::FindVariableFeatures(rna, selection.method = "vst", nfeatures = 2000,
@@ -49,7 +49,15 @@ calculate_rna_pca <- function(counts) {
   features <- Seurat::VariableFeatures(rna)
   rna <- Seurat::ScaleData(rna, features = features, verbose = FALSE)
   rna <- Seurat::RunPCA(rna, features = features, npcs = 50, seed.use = 304, verbose = FALSE)
-  Seurat::Embeddings(rna, "pca")[, 1:20, drop = FALSE]
+  Seurat::Embeddings(rna, "pca")[, seq_len(n_components), drop = FALSE]
+}
+
+# A higher standard deviation means the PC captures more variation.
+plot_rna_elbow <- function(scores) {
+  saved <- par(mar = c(4, 4.5, 1.1, 1), mgp = c(2.4, 0.75, 0))
+  on.exit(par(saved))
+  plot(seq_len(ncol(scores)), apply(scores, 2, sd), type = "b", pch = 16, cex = 0.7,
+       col = "#386789", xlab = "RNA principal component", ylab = "Standard deviation", las = 1)
 }
 
 # Use one nucleus to show how two component scores become two plot coordinates.
