@@ -42,11 +42,11 @@ plot_qc_pair <- function(values, selected, cutoffs, label, log_scale = FALSE,
   }
 }
 
-plot_rna_qc <- function(qc, in_rv2, gene_limits, mito_limit) {
+plot_rna_qc <- function(qc, in_rv2, gene_limits) {
   saved <- par(mfrow = c(2, 2))
   on.exit(par(saved))
   plot_qc_pair(qc$detected_genes, in_rv2, gene_limits, "Detected genes")
-  plot_qc_pair(qc$mt_pct, in_rv2, mito_limit, "Mitochondrial RNA (%)")
+  plot_qc_pair(qc$mt_pct, in_rv2, numeric(0), "Mitochondrial RNA (%)")
 }
 
 plot_atac_qc <- function(qc, in_rv2, fragment_limits, frip_limit) {

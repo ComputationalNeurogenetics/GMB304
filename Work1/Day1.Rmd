@@ -65,13 +65,9 @@ print(head(qc, 2))
 qc_archive <- SeuratObject::Misc(rv2, "qc_before_rv2")
 in_rv2 <- qc_archive$nucleus_id %in% rownames(cells)
 
-# The dashed lines show the RNA cutoffs recorded in the March 2023 scripts.
+# Show the recorded detected-gene limits. Try a mitochondrial cutoff in Block 6.
 gene_limits <- c(500, 6000)
-mito_limit <- 5
-plot_rna_qc(qc_archive, in_rv2, gene_limits, mito_limit)
-
-inside_rna_lines <- qc_archive$detected_genes > gene_limits[1] &
-  qc_archive$detected_genes < gene_limits[2] & qc_archive$mt_pct < mito_limit
+plot_rna_qc(qc_archive, in_rv2, gene_limits)
 ```
 
 ## 5. Calculate ATAC quality measures
@@ -88,12 +84,11 @@ fragment_limits <- quantile(qc_archive$fragments_in_peaks, c(0.15, 0.95))
 frip_limit <- 45  # FRiP has a minimum of 45% and no upper cutoff.
 plot_atac_qc(qc_archive, in_rv2, fragment_limits, frip_limit)
 
-# Count the nuclei that meet the RNA and ATAC cutoffs shown.
+# Count the nuclei within the ATAC lines shown above.
 inside_atac_lines <- qc_archive$fragments_in_peaks > fragment_limits[1] &
   qc_archive$fragments_in_peaks < fragment_limits[2] & qc_archive$frip_pct > frip_limit
-inside_both <- inside_rna_lines & inside_atac_lines
-print(c(Originally_called = length(qc_archive$nucleus_id), Inside_both = sum(inside_both),
-        rV2_inside_both = sum(in_rv2 & inside_both), rV2_total = sum(in_rv2)))
+print(c(Originally_called = length(qc_archive$nucleus_id), Inside_ATAC = sum(inside_atac_lines),
+        rV2_inside_ATAC = sum(in_rv2 & inside_atac_lines), rV2_total = sum(in_rv2)))
 ```
 
 ## 6. Change one threshold and compare
