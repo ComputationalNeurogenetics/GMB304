@@ -119,6 +119,9 @@ motif_models <- function(motifs, tf_genes) {
 
 select_motif_scores <- function(object, motif_ids, tf_genes) {
   scores <- SeuratObject::LayerData(object, assay = "chromvar", layer = "data")
+  if (!identical(colnames(scores), colnames(object))) {
+    stop("Use the updated rv2.rds with chromVAR scores for all retained nuclei, then rerun Block 1.")
+  }
   if (!all(motif_ids %in% rownames(scores)) ||
       !identical(sub("[.].*$", "", motif_ids), toupper(tf_genes))) {
     stop("Choose one supplied motif ID for each TF, in the same order as tf_genes.")
@@ -137,13 +140,7 @@ plot_motif_feature <- function(object, xy, scores, tf_genes, named_groups) {
   )[[1]]
 
   positions <- data.frame(x = xy[, 1], y = xy[, 2], group = as.character(named_groups))
-  context <- positions[!rownames(positions) %in% scored, , drop = FALSE]
   centres <- aggregate(cbind(x, y) ~ group, positions[scored, ], median)
-  background <- ggplot2::geom_point(
-    data = context, ggplot2::aes(x, y), inherit.aes = FALSE,
-    colour = "#CCD0D4", size = 0.8
-  )
-  plot$layers <- c(list(background), plot$layers)
 
   # Give positive and negative deviations equal space around zero.
   limit <- max(abs(scores[1, ]))
@@ -158,12 +155,11 @@ plot_motif_feature <- function(object, xy, scores, tf_genes, named_groups) {
     seed = 304, size = 3, colour = "#303D47", fill = "white", max.overlaps = Inf
   ) + square_umap(xy) +
     ggplot2::labs(title = tf_genes[1], subtitle = motif_id,
-                  x = "ATAC UMAP 1", y = "ATAC UMAP 2",
-                  caption = "Grey dots show nuclei without motif scores.") +
+                  x = "ATAC UMAP 1", y = "ATAC UMAP 2") +
     ggplot2::theme(legend.position = "bottom")
 }
 
-# Summarise the signed z-scores directly, using only scored nuclei.
+# Summarise the signed z-scores for each of the groups.
 plot_motif_dots <- function(scores, tf_genes, named_groups, nucleus_ids) {
   scored_groups <- droplevels(named_groups[match(colnames(scores), nucleus_ids)])
   groups <- levels(scored_groups)

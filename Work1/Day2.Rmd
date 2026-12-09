@@ -5,7 +5,7 @@ output: html_notebook
 
 Open this notebook in RStudio and run the numbered chunks in order using the green Run button. Follow the matching work blocks in the coursebook and edit the lines it names.
 
-In Noppe, copy the files from `~/shared/code/` and the 9 December 2026 edition of `rv2.rds` from `~/shared/data/` into `~/my-work/` using the RStudio Files pane. Open your copy of this notebook in `~/my-work/`.
+In Noppe, copy the files from `~/shared/code/` and `rv2.rds` with chromVAR scores for all 1,180 nuclei passing QC from `~/shared/data/` into `~/my-work/` using the RStudio Files pane. Open your copy of this notebook in `~/my-work/`.
 
 In local RStudio, set `course_dir` in Block 1 to the folder where you extracted the course ZIP.
 
@@ -126,9 +126,11 @@ print(draw_label_map(xy, named_groups, named_colours, "ATAC · your proposed ide
 pseudotime <- show_rna_pseudotime(rna, named_groups, named_colours, rna_umap_seed)
 ```
 
-## 7. Read the ATAC evidence near the branch point
+## 7. Compare motif accessibility across the lineage
 
-```{r day2-block-07-read-the-atac-evidence-near-the-branch-point, fig.width=7, fig.height=5}
+The stored chromVAR matrix has a score for every motif model in each of the 1,180 nuclei retained after QC.
+
+```{r day2-block-07-compare-motif-accessibility-across-the-lineage, fig.width=9, fig.height=5}
 tf_genes <- c("Tal1", "Vsx2", "Gata3", "Lhx4")  # Put the TF to map first.
 motif_catalogue <- SeuratObject::Misc(rv2, "motif_models")
 models <- motif_models(motif_catalogue, tf_genes)
