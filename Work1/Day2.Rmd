@@ -26,8 +26,16 @@ rna_umap_seed <- 304L
 
 rv2 <- readRDS(file.path(course_dir, "rv2.rds"))
 rna <- SeuratObject::LayerData(rv2, assay = "RNA", layer = "counts")
-atac <- SeuratObject::LayerData(rv2, assay = "ATAC", layer = "counts")
 genes <- rv2[["RNA"]][[]]
+
+# Repeat the Day 1 filter so this notebook can run on its own.
+mitochondrial <- grepl("^mt-", genes$symbol)
+mito_pct <- 100 * colSums(rna[mitochondrial, , drop = FALSE]) / colSums(rna)
+keep <- colnames(rna)[mito_pct < 5]
+rv2 <- subset(rv2, cells = keep)
+
+rna <- SeuratObject::LayerData(rv2, assay = "RNA", layer = "counts")
+atac <- SeuratObject::LayerData(rv2, assay = "ATAC", layer = "counts")
 cells <- rv2[[]]
 groups <- cells$group_code
 group_ids <- levels(groups)

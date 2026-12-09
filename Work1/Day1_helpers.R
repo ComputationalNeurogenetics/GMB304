@@ -42,11 +42,11 @@ plot_qc_pair <- function(values, selected, cutoffs, label, log_scale = FALSE,
   }
 }
 
-plot_rna_qc <- function(qc, in_rv2, gene_limits) {
+plot_rna_qc <- function(qc, in_rv2, gene_limits, mito_limit) {
   saved <- par(mfrow = c(2, 2))
   on.exit(par(saved))
   plot_qc_pair(qc$detected_genes, in_rv2, gene_limits, "Detected genes")
-  plot_qc_pair(qc$mt_pct, in_rv2, numeric(0), "Mitochondrial RNA (%)")
+  plot_qc_pair(qc$mt_pct, in_rv2, mito_limit, "Mitochondrial RNA (%)")
 }
 
 plot_atac_qc <- function(qc, in_rv2, fragment_limits, frip_limit) {
@@ -57,13 +57,12 @@ plot_atac_qc <- function(qc, in_rv2, fragment_limits, frip_limit) {
   plot_qc_pair(qc$frip_pct, in_rv2, frip_limit, "Fragments in peaks (%)")
 }
 
-plot_trial_filter <- function(genes, keep, min_genes) {
-  # Keep the dots in the same position when students change the cutoff.
+plot_mito_filter <- function(mito_pct, keep, mito_limit) {
   set.seed(304)
   saved <- par(mfrow = c(1, 2))
   on.exit(par(saved))
-  plot_qc_pair(genes, keep, min_genes, "Detected genes",
-               cohort_names = c("Before trial filter", "After trial filter"),
+  plot_qc_pair(mito_pct, keep, mito_limit, "Mitochondrial RNA (%)",
+               cohort_names = c("Before RNA filtering", "After RNA filtering"),
                mark_removed = TRUE)
 }
 

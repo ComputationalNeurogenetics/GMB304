@@ -20,64 +20,67 @@ source(file.path(course_dir, "Day1_helpers.R"))
 rv2 <- readRDS(file.path(course_dir, "rv2.rds"))
 #Check the contents of rv2 data object, what is there? The default R action for object is print(rv2), therefore just rv2 is enough to call that
 
-rna <- SeuratObject::LayerData(rv2, assay = "RNA", layer = "counts")
-atac <- SeuratObject::LayerData(rv2, assay = "ATAC", layer = "counts")
+rna_all <- SeuratObject::LayerData(rv2, assay = "RNA", layer = "counts")
+atac_all <- SeuratObject::LayerData(rv2, assay = "ATAC", layer = "counts")
 genes <- rv2[["RNA"]][[]]
-cells <- rv2[[]]
-print(dim(rna))
-print(dim(atac))
+cells_all <- rv2[[]]
+print(dim(rna_all))
+print(dim(atac_all))
 ```
 
 ## 2. Read two nuclei in both assays
 
 ```{r day1-block-02-read-two-nuclei-in-both-assays}
-pair <- colnames(rna)[1:2]
+pair <- colnames(rna_all)[1:2]
 gene_rows <- match(c("Vsx2", "Tal1"), genes$symbol)
 peak_ids <- c("chr1-3648690-3649390", "chr1-3994127-3995091")
 print(genes[gene_rows, ])
-print(as.matrix(rna[genes$gene_id[gene_rows], pair]))
-print(as.matrix(atac[peak_ids, pair]))
+print(as.matrix(rna_all[genes$gene_id[gene_rows], pair]))
+print(as.matrix(atac_all[peak_ids, pair]))
 ```
 
 ## 3. Match the nucleus to its metadata
 
 ```{r day1-block-03-match-the-nucleus-to-its-metadata}
-print(cells[pair, c("library", "barcode")])
+print(cells_all[pair, c("library", "barcode")])
 
 # Why following checks make logically sense?
-stopifnot(identical(genes$gene_id, rownames(rna)),
-          identical(colnames(rna), colnames(atac)),
-          identical(colnames(rna), rownames(cells)))
+stopifnot(identical(genes$gene_id, rownames(rna_all)),
+          identical(colnames(rna_all), colnames(atac_all)),
+          identical(colnames(rna_all), rownames(cells_all)))
 ```
 
 ## 4. Calculate RNA quality measures
 
+The earlier RNA QC rule kept nuclei with less than 5% mitochondrial RNA. Do all supplied rV2 nuclei follow that rule? What would you check if some are on the other side of the line?
+
 ```{r day1-block-04-calculate-rna-quality-measures, fig.width=8, fig.height=6}
-molecules <- colSums(rna)
-detected_genes <- colSums(rna > 0)
+molecules <- colSums(rna_all)
+detected_genes <- colSums(rna_all > 0)
 mitochondrial <- grepl("^mt-", genes$symbol)
-mito_molecules <- colSums(rna[mitochondrial, , drop = FALSE])
+mito_molecules <- colSums(rna_all[mitochondrial, , drop = FALSE])
 mito_pct <- 100 * mito_molecules / molecules
-qc <- data.frame(molecules, detected_genes, mito_molecules, mito_pct)
-print(head(qc, 2))
+qc_all <- data.frame(molecules, detected_genes, mito_molecules, mito_pct)
+print(head(qc_all, 2))
 
 # Match rV2 nuclei to the original QC measurements by full ID.
 qc_archive <- SeuratObject::Misc(rv2, "qc_before_rv2")
-in_rv2 <- qc_archive$nucleus_id %in% rownames(cells)
+in_rv2 <- qc_archive$nucleus_id %in% rownames(cells_all)
 
-# Show the recorded detected-gene limits. Try a mitochondrial cutoff in Block 6.
+# Compare the supplied nuclei with the recorded RNA QC limits.
 gene_limits <- c(500, 6000)
-plot_rna_qc(qc_archive, in_rv2, gene_limits)
+plot_rna_qc(qc_archive, in_rv2, gene_limits, mito_limit = 5)
+print(table(Library = cells_all$library, Mito_RNA_5_or_more = qc_all$mito_pct >= 5))
 ```
 
 ## 5. Calculate ATAC quality measures
 
 ```{r day1-block-05-calculate-atac-quality-measures, fig.width=8, fig.height=6}
-qc$detected_peaks <- colSums(atac > 0)
-qc$fragments <- cells$atac_fragments
-qc$fragments_in_peaks <- cells$atac_peak_region_fragments
-qc$frip_pct <- 100 * qc$fragments_in_peaks / qc$fragments
-print(head(qc[, c("detected_peaks", "fragments", "fragments_in_peaks", "frip_pct")], 2))
+qc_all$detected_peaks <- colSums(atac_all > 0)
+qc_all$fragments <- cells_all$atac_fragments
+qc_all$fragments_in_peaks <- cells_all$atac_peak_region_fragments
+qc_all$frip_pct <- 100 * qc_all$fragments_in_peaks / qc_all$fragments
+print(head(qc_all[, c("detected_peaks", "fragments", "fragments_in_peaks", "frip_pct")], 2))
 qc_archive$frip_pct <- 100 * qc_archive$fragments_in_peaks / qc_archive$fragments
 # Use the fragment counts at the 15th and 95th percentiles across both libraries.
 fragment_limits <- quantile(qc_archive$fragments_in_peaks, c(0.15, 0.95))
@@ -91,18 +94,22 @@ print(c(Originally_called = length(qc_archive$nucleus_id), Inside_ATAC = sum(ins
         rV2_inside_ATAC = sum(in_rv2 & inside_atac_lines), rV2_total = sum(in_rv2)))
 ```
 
-## 6. Change one threshold and compare
+## 6. Apply the mitochondrial RNA filter
 
-The dashed line shows the minimum number of detected genes. Orange dots show nuclei removed by the trial filter.
+The dashed line marks 5% mitochondrial RNA. Orange dots show the nuclei removed by the cutoff.
 
-```{r day1-block-06-change-one-threshold-and-compare, fig.width=8, fig.height=3}
-min_genes <- 2000  # Change to 2500 for the second run.
-keep <- qc$detected_genes >= min_genes &
-  qc$mito_pct <= 5 &
-  qc$frip_pct >= 55
-print(c(starting = nrow(qc), kept = sum(keep)))
-print(table(Library = cells$library, Kept = keep))
-plot_trial_filter(qc$detected_genes, keep, min_genes)
+```{r day1-block-06-apply-the-mitochondrial-rna-filter, fig.width=8, fig.height=3}
+mito_limit <- 5
+keep <- qc_all$mito_pct < mito_limit
+print(c(starting = nrow(qc_all), removed = sum(!keep), kept = sum(keep)))
+print(table(Library = cells_all$library, Kept = keep))
+plot_mito_filter(qc_all$mito_pct, keep, mito_limit)
+
+# Use the same nuclei in both matrices, the metadata and the QC table.
+rna <- rna_all[, keep, drop = FALSE]
+atac <- atac_all[, keep, drop = FALSE]
+cells <- cells_all[keep, , drop = FALSE]
+qc <- qc_all[keep, , drop = FALSE]
 ```
 
 ## 7. Turn measurements into component scores
