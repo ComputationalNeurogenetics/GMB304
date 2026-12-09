@@ -18,6 +18,8 @@ course_dir <- "~/my-work"
 library(Matrix)
 source(file.path(course_dir, "Day1_helpers.R"))
 rv2 <- readRDS(file.path(course_dir, "rv2.rds"))
+#Check the contents of rv2 data object, what is there? The default R action for object is print(rv2), therefore just rv2 is enough to call that
+
 rna <- SeuratObject::LayerData(rv2, assay = "RNA", layer = "counts")
 atac <- SeuratObject::LayerData(rv2, assay = "ATAC", layer = "counts")
 genes <- rv2[["RNA"]][[]]
@@ -41,8 +43,8 @@ print(as.matrix(atac[peak_ids, pair]))
 
 ```{r day1-block-03-match-the-nucleus-to-its-metadata}
 print(cells[pair, c("library", "barcode")])
-print(identical(colnames(rna), colnames(atac)))
-print(identical(colnames(rna), rownames(cells)))
+
+# Why following checks make logically sense?
 stopifnot(identical(genes$gene_id, rownames(rna)),
           identical(colnames(rna), colnames(atac)),
           identical(colnames(rna), rownames(cells)))
@@ -59,15 +61,14 @@ mito_pct <- 100 * mito_molecules / molecules
 qc <- data.frame(molecules, detected_genes, mito_molecules, mito_pct)
 print(head(qc, 2))
 
-# Select the same QC measurements for the original and Work 1 nuclei by full ID.
+# Match rV2 nuclei to the original QC measurements by full ID.
 qc_archive <- SeuratObject::Misc(rv2, "qc_before_rv2")
-stopifnot(!anyDuplicated(qc_archive$nucleus_id), all(rownames(cells) %in% qc_archive$nucleus_id))
-in_work1 <- qc_archive$nucleus_id %in% rownames(cells)
+in_rv2 <- qc_archive$nucleus_id %in% rownames(cells)
 
 # The dashed lines show the RNA cutoffs recorded in the March 2023 scripts.
 gene_limits <- c(500, 6000)
 mito_limit <- 5
-plot_rna_qc(qc_archive, in_work1, gene_limits, mito_limit)
+plot_rna_qc(qc_archive, in_rv2, gene_limits, mito_limit)
 
 inside_rna_lines <- qc_archive$detected_genes > gene_limits[1] &
   qc_archive$detected_genes < gene_limits[2] & qc_archive$mt_pct < mito_limit
@@ -81,18 +82,18 @@ qc$fragments <- cells$atac_fragments
 qc$fragments_in_peaks <- cells$atac_peak_region_fragments
 qc$frip_pct <- 100 * qc$fragments_in_peaks / qc$fragments
 print(head(qc[, c("detected_peaks", "fragments", "fragments_in_peaks", "frip_pct")], 2))
-# The archived ATAC code used FRiP and the pooled 15th and 95th percentiles.
 qc_archive$frip_pct <- 100 * qc_archive$fragments_in_peaks / qc_archive$fragments
+# Use the fragment counts at the 15th and 95th percentiles across both libraries.
 fragment_limits <- quantile(qc_archive$fragments_in_peaks, c(0.15, 0.95))
-frip_limit <- 45
-plot_atac_qc(qc_archive, in_work1, fragment_limits, frip_limit)
+frip_limit <- 45  # FRiP has a minimum of 45% and no upper cutoff.
+plot_atac_qc(qc_archive, in_rv2, fragment_limits, frip_limit)
 
 # Count the nuclei that meet the RNA and ATAC cutoffs shown.
 inside_atac_lines <- qc_archive$fragments_in_peaks > fragment_limits[1] &
   qc_archive$fragments_in_peaks < fragment_limits[2] & qc_archive$frip_pct > frip_limit
 inside_both <- inside_rna_lines & inside_atac_lines
-print(c(Originally_called = nrow(qc_archive), Inside_both = sum(inside_both),
-        Work1_inside_both = sum(in_work1 & inside_both), Work1_total = sum(in_work1)))
+print(c(Originally_called = length(qc_archive$nucleus_id), Inside_both = sum(inside_both),
+        rV2_inside_both = sum(in_rv2 & inside_both), rV2_total = sum(in_rv2)))
 ```
 
 ## 6. Change one threshold and compare
@@ -115,19 +116,21 @@ plot_trial_filter(qc$detected_genes, keep, min_genes)
 source(file.path(course_dir, "ATAC_UMAP.R"))
 
 # Use the same UMAP seeds on both days to reproduce the course maps.
+# The L in 42L or 304L tells R to store the number as an integer.
 atac_umap_seed <- 42L
 rna_umap_seed <- 304L
 
+rna_pcs_all <- calculate_rna_pca(rna, n_components = 50)
+plot_rna_elbow(rna_pcs_all)
+plot_first_rna_components(rna_pcs_all)
+rna_pcs <- rna_pcs_all[, 1:20]
+
 lsi <- calculate_atac_lsi(atac)
-rna_pcs <- calculate_rna_pca(rna)
 stopifnot(identical(rownames(lsi), rownames(cells)), identical(rownames(rna_pcs), rownames(cells)))
 print(data.frame(Assay = c("ATAC", "RNA"),
                  Features = c(nrow(atac), nrow(rna)),
                  Component_scores_per_nucleus = c(ncol(lsi), ncol(rna_pcs))),
       row.names = FALSE)
-
-# Figure 3 shows two of the RNA component scores for each nucleus.
-plot_first_rna_components(rna_pcs)
 
 # Compare UMAPs made with fewer and more component scores.
 few <- 4

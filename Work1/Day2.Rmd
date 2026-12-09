@@ -20,6 +20,7 @@ source(file.path(course_dir, "ATAC_UMAP.R"))
 source(file.path(course_dir, "Day2_helpers.R"))
 
 # Use the same UMAP seeds on both days to reproduce the course maps.
+# The L in 42L or 304L tells R to store the number as an integer.
 atac_umap_seed <- 42L
 rna_umap_seed <- 304L
 

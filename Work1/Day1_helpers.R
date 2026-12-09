@@ -1,7 +1,7 @@
 # Supplied plot formatting for Day 1 QC.
 # Put each nucleus on the QC scale, with vertical jitter to reveal overlapping points.
 plot_qc_pair <- function(values, selected, cutoffs, label, log_scale = FALSE,
-                         cohort_names = c("All called nuclei", "Work 1 nuclei"),
+                         cohort_names = c("All called nuclei", "rV2 nuclei"),
                          mark_removed = FALSE) {
   saved <- par(mar = c(3.7, 1.5, 2.1, 1.2), mgp = c(2.25, 0.65, 0))
   on.exit(par(saved))
@@ -42,19 +42,19 @@ plot_qc_pair <- function(values, selected, cutoffs, label, log_scale = FALSE,
   }
 }
 
-plot_rna_qc <- function(qc, in_work1, gene_limits, mito_limit) {
+plot_rna_qc <- function(qc, in_rv2, gene_limits, mito_limit) {
   saved <- par(mfrow = c(2, 2))
   on.exit(par(saved))
-  plot_qc_pair(qc$detected_genes, in_work1, gene_limits, "Detected genes")
-  plot_qc_pair(qc$mt_pct, in_work1, mito_limit, "Mitochondrial RNA (%)")
+  plot_qc_pair(qc$detected_genes, in_rv2, gene_limits, "Detected genes")
+  plot_qc_pair(qc$mt_pct, in_rv2, mito_limit, "Mitochondrial RNA (%)")
 }
 
-plot_atac_qc <- function(qc, in_work1, fragment_limits, frip_limit) {
+plot_atac_qc <- function(qc, in_rv2, fragment_limits, frip_limit) {
   saved <- par(mfrow = c(2, 2))
   on.exit(par(saved))
-  plot_qc_pair(qc$fragments_in_peaks, in_work1, fragment_limits,
+  plot_qc_pair(qc$fragments_in_peaks, in_rv2, fragment_limits,
                "Fragments in peaks (log scale)", log_scale = TRUE)
-  plot_qc_pair(qc$frip_pct, in_work1, frip_limit, "Fragments in peaks (%)")
+  plot_qc_pair(qc$frip_pct, in_rv2, frip_limit, "Fragments in peaks (%)")
 }
 
 plot_trial_filter <- function(genes, keep, min_genes) {
