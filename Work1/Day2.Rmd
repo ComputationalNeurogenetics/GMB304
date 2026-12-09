@@ -120,8 +120,8 @@ pseudotime <- show_rna_pseudotime(rna, named_groups, named_colours, rna_umap_see
 
 ## 7. Read the ATAC evidence near the branch point
 
-```{r day2-block-07-read-the-atac-evidence-near-the-branch-point, fig.width=10, fig.height=6}
-tf_genes <- c("Tal1", "Vsx2")  # Try another TF after this comparison.
+```{r day2-block-07-read-the-atac-evidence-near-the-branch-point, fig.width=7, fig.height=5}
+tf_genes <- c("Tal1", "Vsx2", "Gata3", "Lhx4")  # Put the TF to map first.
 motif_catalogue <- SeuratObject::Misc(rv2, "motif_models")
 models <- motif_models(motif_catalogue, tf_genes)
 print(models, row.names = FALSE)
@@ -129,12 +129,8 @@ print(models, row.names = FALSE)
 motif_ids <- models$motif_id[!duplicated(models$gene)]  # One motif model per TF.
 scores <- select_motif_scores(rv2, motif_ids, tf_genes)
 
-tf_summary <- summarise_rna_and_motif(rna_seurat, genes, tf_genes, scores, named_groups)
-print(transform(tf_summary, mean_rna = round(mean_rna, 2),
-                mean_chromvar_z = round(mean_chromvar_z, 2)), row.names = FALSE)
-print(plot_rna_and_motif(tf_summary))
-print(plot_motif_features(rna_seurat, xy, scores, tf_genes, named_groups))
-
+print(plot_motif_feature(rna_seurat, xy, scores, tf_genes, named_groups))
+print(plot_motif_dots(scores, tf_genes, named_groups, colnames(rv2)))
 ```
 
 ## 8. Discuss how the GA and GL groups form

@@ -126,76 +126,71 @@ select_motif_scores <- function(object, motif_ids, tf_genes) {
   as.matrix(scores[motif_ids, , drop = FALSE])
 }
 
-summarise_rna_and_motif <- function(object, genes, tf_genes, scores, named_groups) {
-  features <- genes$gene_id[gene_rows(genes, tf_genes)]
-  rna <- SeuratObject::LayerData(object, assay = "RNA", layer = "data")
-  rna <- expm1(as.matrix(rna[features, colnames(object), drop = FALSE]))
-  scored_groups <- droplevels(named_groups[match(colnames(scores), colnames(object))])
-  focus <- levels(scored_groups)
-  average <- function(values, groups) {
-    unlist(lapply(focus, function(group) rowMeans(values[, groups == group, drop = FALSE])),
-           use.names = FALSE)
-  }
-
-  data.frame(
-    gene = factor(rep(tf_genes, times = length(focus)), levels = tf_genes),
-    motif_id = factor(rep(rownames(scores), times = length(focus)), levels = rownames(scores)),
-    group = factor(rep(focus, each = length(tf_genes)), levels = focus),
-    mean_rna = average(rna, named_groups),
-    mean_chromvar_z = average(scores, scored_groups)
-  )
-}
-
-plot_rna_and_motif <- function(summary) {
-  theme <- ggplot2::theme_minimal(base_size = 11) +
-    ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 35, hjust = 1))
-  rna_plot <- ggplot2::ggplot(summary, ggplot2::aes(group, mean_rna)) +
-    ggplot2::geom_col(fill = "#4F2B75", width = 0.68) +
-    ggplot2::facet_wrap(~ gene, scales = "free_y") +
-    ggplot2::labs(x = NULL, y = "Mean normalised RNA") + theme
-  motif_plot <- ggplot2::ggplot(summary, ggplot2::aes(group, mean_chromvar_z)) +
-    ggplot2::geom_hline(yintercept = 0, colour = "grey45") +
-    ggplot2::geom_col(fill = "#16736E", width = 0.68) +
-    ggplot2::facet_wrap(~ motif_id) +
-    ggplot2::labs(x = NULL, y = "Mean chromVAR z-score") + theme
-  patchwork::wrap_plots(rna_plot, motif_plot, ncol = 1)
-}
-
-plot_motif_features <- function(object, xy, scores, tf_genes, named_groups) {
+# Map the first selected TF's motif scores on the ATAC UMAP.
+plot_motif_feature <- function(object, xy, scores, tf_genes, named_groups) {
+  motif_id <- rownames(scores)[1]
   scored <- colnames(scores)
   SeuratObject::DefaultAssay(object) <- "chromvar"
-  plots <- Seurat::FeaturePlot(
-    object, features = rownames(scores), cells = scored, reduction = "atac_umap",
+  plot <- Seurat::FeaturePlot(
+    object, features = motif_id, cells = scored, reduction = "atac_umap",
     pt.size = 0.95, raster = FALSE, combine = FALSE
-  )
+  )[[1]]
+
   positions <- data.frame(x = xy[, 1], y = xy[, 2], group = as.character(named_groups))
   context <- positions[!rownames(positions) %in% scored, , drop = FALSE]
   centres <- aggregate(cbind(x, y) ~ group, positions[scored, ], median)
-  for (i in seq_along(plots)) {
-    # Give positive and negative deviations equal space around zero.
-    limit <- max(abs(scores[i, ]))
-    background <- ggplot2::geom_point(
-      data = context, ggplot2::aes(x, y), inherit.aes = FALSE,
-      colour = "#CCD0D4", size = 0.8
-    )
-    plots[[i]]$layers <- c(list(background), plots[[i]]$layers)
-    plots[[i]] <- suppressMessages(plots[[i]] +
-      ggplot2::scale_x_continuous() + ggplot2::scale_y_continuous() +
-      ggplot2::scale_colour_gradient2(
-        low = "#24578F", mid = "#FBF7EC", high = "#A03727",
-        midpoint = 0, limits = c(-limit, limit), name = "chromVAR z-score"
-      )) +
-      ggrepel::geom_label_repel(
-        data = centres, ggplot2::aes(x, y, label = group), inherit.aes = FALSE,
-        seed = 304, size = 3, colour = "#303D47", fill = "white", max.overlaps = Inf
-      ) +
-      square_umap(xy) +
-      ggplot2::labs(title = tf_genes[i], subtitle = rownames(scores)[i],
-                    x = "ATAC UMAP 1", y = "ATAC UMAP 2") +
-      ggplot2::theme(legend.position = "bottom")
-  }
-  patchwork::wrap_plots(plots, ncol = 2) +
-    patchwork::plot_annotation(caption = "Grey dots show other nuclei on the ATAC UMAP.")
+  background <- ggplot2::geom_point(
+    data = context, ggplot2::aes(x, y), inherit.aes = FALSE,
+    colour = "#CCD0D4", size = 0.8
+  )
+  plot$layers <- c(list(background), plot$layers)
+
+  # Give positive and negative deviations equal space around zero.
+  limit <- max(abs(scores[1, ]))
+  plot <- suppressMessages(plot +
+    ggplot2::scale_x_continuous() + ggplot2::scale_y_continuous() +
+    ggplot2::scale_colour_gradient2(
+      low = "#24578F", mid = "#FBF7EC", high = "#A03727",
+      midpoint = 0, limits = c(-limit, limit), name = "chromVAR z-score"
+    ))
+  plot + ggrepel::geom_label_repel(
+    data = centres, ggplot2::aes(x, y, label = group), inherit.aes = FALSE,
+    seed = 304, size = 3, colour = "#303D47", fill = "white", max.overlaps = Inf
+  ) + square_umap(xy) +
+    ggplot2::labs(title = tf_genes[1], subtitle = motif_id,
+                  x = "ATAC UMAP 1", y = "ATAC UMAP 2",
+                  caption = "Grey dots show nuclei without motif scores.") +
+    ggplot2::theme(legend.position = "bottom")
+}
+
+# Summarise the signed z-scores directly, using only scored nuclei.
+plot_motif_dots <- function(scores, tf_genes, named_groups, nucleus_ids) {
+  scored_groups <- droplevels(named_groups[match(colnames(scores), nucleus_ids)])
+  groups <- levels(scored_groups)
+  points <- do.call(rbind, lapply(groups, function(group) {
+    group_scores <- scores[, scored_groups == group, drop = FALSE]
+    data.frame(group = group, tf = tf_genes,
+               mean_z = rowMeans(group_scores),
+               positive_pct = 100 * rowMeans(group_scores > 0),
+               row.names = NULL)
+  }))
+  points$group <- factor(points$group, levels = groups)
+  points$tf <- factor(points$tf, levels = rev(tf_genes))
+  limit <- max(abs(points$mean_z))
+
+  ggplot2::ggplot(points, ggplot2::aes(group, tf, size = positive_pct, fill = mean_z)) +
+    ggplot2::geom_point(shape = 21, colour = "#595959", stroke = 0.35) +
+    ggplot2::scale_fill_gradient2(
+      low = "#24578F", mid = "#FBF7EC", high = "#A03727",
+      midpoint = 0, limits = c(-limit, limit), name = "Mean chromVAR z-score"
+    ) +
+    ggplot2::scale_size(
+      range = c(2.3, 9), limits = c(0, 100), breaks = c(0, 25, 50, 75, 100),
+      labels = paste0(c(0, 25, 50, 75, 100), "%"), name = "Nuclei with z > 0",
+      guide = ggplot2::guide_legend(override.aes = list(fill = "grey65"))
+    ) +
+    ggplot2::labs(x = "Group", y = "TF motif") +
+    ggplot2::theme_minimal(base_size = 12)
 }
 
 # Measure shortest paths through neighbouring RNA profiles from a PRO1 nucleus.
