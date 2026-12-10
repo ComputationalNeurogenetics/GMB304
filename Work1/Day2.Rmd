@@ -83,7 +83,7 @@ within_family <- Seurat::FindMarkers(rna_seurat, ident.1 = focus, ident.2 = comp
 print(head(marker_symbols(within_family, genes), 8), row.names = FALSE)
 print(plot_marker_dots(rna_seurat, genes, subtype_genes, family))
 
-# For the early PRO and CO groups, check cell-cycle signatures across many genes.
+# Use the supplied mouse progenitor genes to estimate S and G2/M phases.
 phase_pct <- cell_cycle_percentages(rna, genes, groups)
 print(phase_pct[family, , drop = FALSE])
 

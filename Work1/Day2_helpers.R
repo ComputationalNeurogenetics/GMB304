@@ -65,14 +65,31 @@ format_gene_maps <- function(gene_maps, map_genes, xy) {
 }
 
 score_cell_cycle <- function(rna, genes, seed = 304) {
-  # Match mouse symbols to Seurat's updated reference lists, ignoring case.
+  # NeuronalFeatureSpace used the progenitor markers from Sheet2 of
+  # metadata/Mouse_S_and_G2m_genes_KA.xlsx. Fam64a is now annotated as Pimreg.
+  mouse_markers <- list(
+    s.genes = c(
+      "Atad2", "Ccne2", "Cdc45", "Cdc6", "Cenpu", "Clspn", "Dtl", "E2f8",
+      "Exo1", "Fen1", "Gins2", "Gmnn", "Hells", "Mcm4", "Mcm5", "Mcm6",
+      "Pcna", "Pola1", "Rad51", "Rad51ap1", "Rrm1", "Rrm2", "Tyms", "Uhrf1",
+      "Wdr76"
+    ),
+    g2m.genes = c(
+      "Anln", "Aurka", "Aurkb", "Birc5", "Bub1", "Ccnb2", "Cdc20", "Cdc25c",
+      "Cdca2", "Cdca3", "Cdca8", "Cdk1", "Cenpa", "Cenpe", "Cenpf", "Ckap2",
+      "Ckap2l", "Cks2", "Dlgap5", "Ect2", "Gtse1", "Hmgb2", "Hmmr", "Kif11",
+      "Kif20b", "Kif23", "Kif2c", "Mki67", "Ndc80", "Nek2", "Nuf2", "Nusap1",
+      "Pimreg", "Psrc1", "Smc4", "Tacc3", "Top2a", "Tpx2", "Ube2c"
+    )
+  )
+  # Match mouse symbols to the RNA matrix's Ensembl IDs, ignoring case.
   symbols <- toupper(genes$symbol)
   symbol_ids <- setNames(genes$gene_id, symbols)
   unique_symbol <- nzchar(symbols) & !is.na(symbols) &
     !duplicated(symbols) & !duplicated(symbols, fromLast = TRUE)
   symbol_ids <- symbol_ids[unique_symbol]
-  markers <- lapply(Seurat::cc.genes.updated.2019, function(markers) {
-    intersect(markers, names(symbol_ids))
+  markers <- lapply(mouse_markers, function(phase_genes) {
+    intersect(toupper(phase_genes), names(symbol_ids))
   })
 
   object <- Seurat::CreateSeuratObject(counts = rna)
