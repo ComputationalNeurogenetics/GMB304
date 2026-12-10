@@ -108,7 +108,6 @@ cell_cycle_percentages <- function(cycle, groups) {
 
 # Map the same nuclei and scores used in the phase table.
 plot_cell_cycle <- function(object, cycle, xy) {
-  cycle$Phase <- factor(cycle$Phase, c("G1", "S", "G2M"), c("G1", "S", "G2/M"))
   object <- SeuratObject::AddMetaData(object, metadata = cycle)
   scores <- Seurat::FeaturePlot(
     object, features = c("S.Score", "G2M.Score"), reduction = "atac_umap",
@@ -123,13 +122,7 @@ plot_cell_cycle <- function(object, cycle, xy) {
     )) + ggplot2::labs(title = titles[i])
   }
 
-  phase <- Seurat::DimPlot(
-    object, reduction = "atac_umap", group.by = "Phase", order = c("G2/M", "S"),
-    cols = c(G1 = "#C4CCD3", S = "#17817E", "G2/M" = "#A33658"),
-    pt.size = 0.9, raster = FALSE
-  ) + ggplot2::labs(title = "Estimated phase", colour = NULL)
-
-  patchwork::wrap_plots(c(scores, list(phase)), nrow = 1) &
+  patchwork::wrap_plots(scores, nrow = 1) &
     square_umap(xy) &
     ggplot2::labs(x = "ATAC UMAP 1", y = "ATAC UMAP 2") &
     ggplot2::theme(legend.position = "bottom")
