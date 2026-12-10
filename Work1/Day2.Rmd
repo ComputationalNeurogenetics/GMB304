@@ -84,8 +84,10 @@ print(head(marker_symbols(within_family, genes), 8), row.names = FALSE)
 print(plot_marker_dots(rna_seurat, genes, subtype_genes, family))
 
 # Use the supplied mouse progenitor genes to estimate S and G2/M phases.
-phase_pct <- cell_cycle_percentages(rna, genes, groups)
+cycle <- score_cell_cycle(rna, genes)
+phase_pct <- cell_cycle_percentages(cycle, groups)
 print(phase_pct[family, , drop = FALSE])
+print(plot_cell_cycle(rna_seurat, cycle, xy))
 
 # Edit the genes to show on the Seurat FeaturePlots.
 map_genes <- c("Fabp7", "Dcx")

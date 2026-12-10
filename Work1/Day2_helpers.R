@@ -101,10 +101,38 @@ score_cell_cycle <- function(rna, genes, seed = 304) {
   scored[[]][colnames(rna), c("S.Score", "G2M.Score", "Phase")]
 }
 
-cell_cycle_percentages <- function(rna, genes, groups) {
-  cycle <- score_cell_cycle(rna, genes)
+cell_cycle_percentages <- function(cycle, groups) {
   phase_counts <- table(group = groups, phase = cycle$Phase)
   round(100 * prop.table(phase_counts, margin = 1), 1)
+}
+
+# Map the same nuclei and scores used in the phase table.
+plot_cell_cycle <- function(object, cycle, xy) {
+  cycle$Phase <- factor(cycle$Phase, c("G1", "S", "G2M"), c("G1", "S", "G2/M"))
+  object <- SeuratObject::AddMetaData(object, metadata = cycle)
+  scores <- Seurat::FeaturePlot(
+    object, features = c("S.Score", "G2M.Score"), reduction = "atac_umap",
+    order = TRUE, pt.size = 0.9, raster = FALSE, combine = FALSE
+  )
+  titles <- c("S-phase score", "G2/M score")
+  score_range <- range(c(cycle$S.Score, cycle$G2M.Score, 0))
+  for (i in seq_along(scores)) {
+    scores[[i]] <- suppressMessages(scores[[i]] + ggplot2::scale_colour_gradient2(
+      low = "#365E83", mid = "#E8E9EB", high = "#A33658",
+      limits = score_range, midpoint = 0, name = "RNA score"
+    )) + ggplot2::labs(title = titles[i])
+  }
+
+  phase <- Seurat::DimPlot(
+    object, reduction = "atac_umap", group.by = "Phase", order = c("G2/M", "S"),
+    cols = c(G1 = "#C4CCD3", S = "#17817E", "G2/M" = "#A33658"),
+    pt.size = 0.9, raster = FALSE
+  ) + ggplot2::labs(title = "Estimated phase", colour = NULL)
+
+  patchwork::wrap_plots(c(scores, list(phase)), nrow = 1) &
+    square_umap(xy) &
+    ggplot2::labs(x = "ATAC UMAP 1", y = "ATAC UMAP 2") &
+    ggplot2::theme(legend.position = "bottom")
 }
 
 name_cell_groups <- function(groups, proposed_labels) {
